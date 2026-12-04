@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { asset } from "../lib/asset";
 
 const TABS = [
   ["portada", "Portada"],
@@ -192,9 +193,9 @@ export default function AdminApp() {
 
   if (!authed) {
     return (
-      <div className="login" style={{ backgroundImage: "url(/media/path.jpg)" }}>
+      <div className="login" style={{ backgroundImage: `url(${asset("/media/path.jpg")})` }}>
         <form className="login-card" onSubmit={login}>
-          <img src="/media/logo.png" alt="" />
+          <img src={asset("/media/logo.png")} alt="" />
           <h1>Escritorio de la finca</h1>
           <p>Aquí se publican fotos, lotes y los mensajes que llegan del sitio.</p>
           <label className="cms-field">
@@ -218,7 +219,7 @@ export default function AdminApp() {
     <div className="cms-root">
       <div className="cms-shell">
         <aside className="cms-side">
-          <img src="/media/logo.png" alt="" />
+          <img src={asset("/media/logo.png")} alt="" />
           <strong>El Naranjo</strong>
           <nav>
             {TABS.map(([id, label]) => (
@@ -229,7 +230,7 @@ export default function AdminApp() {
             ))}
           </nav>
           <div className="grow">
-            <a href="/" target="_blank" rel="noreferrer">
+            <a href={asset("/")} target="_blank" rel="noreferrer">
               Ver el sitio
             </a>
             <button type="button" onClick={logout}>

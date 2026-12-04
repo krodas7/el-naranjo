@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { mediaSrc as safeSrc } from "../lib/asset";
 
 const SLIT = 168;
-
-function safeSrc(src) {
-  return typeof src === "string" && (src.startsWith("/media/") || src.startsWith("/uploads/")) ? src : "";
-}
 
 function tx(value, lang) {
   if (!value) return "";

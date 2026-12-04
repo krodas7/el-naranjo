@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { asset, mediaSrc as safeSrc } from "../lib/asset";
 import { seed } from "../lib/seed";
 import InspectGallery from "./InspectGallery";
 
@@ -36,8 +37,10 @@ function tx(value, lang) {
   return value[lang] || value.es || "";
 }
 
-function safeSrc(src) {
-  return typeof src === "string" && (src.startsWith("/media/") || src.startsWith("/uploads/")) ? src : "";
+function lotLine(lot, en) {
+  const process = en && lot.process === "Lavado tradicional" ? "Traditional washed" : lot.process;
+  const harvest = en && lot.harvest === "Cosecha en finca" ? "Current harvest" : lot.harvest;
+  return [process, harvest, lot.qq ? `${lot.qq} qq` : "", lot.price].filter(Boolean).join(" · ");
 }
 
 function Paragraphs({ text }) {
@@ -269,6 +272,11 @@ export default function Landing() {
           message: form.get("message"),
         }),
       });
+      if (response.status === 404 || response.status === 405) {
+        setFormError(en ? "The message could not be sent. Please use WhatsApp." : "No se pudo enviar. Escríbenos por WhatsApp.");
+        setSending(false);
+        return;
+      }
       if (!response.ok) {
         setFormError(en ? "Check the name, the message, and the email." : "Revisa el nombre, el mensaje y el correo.");
         setSending(false);
@@ -304,7 +312,7 @@ export default function Landing() {
           <div className="curtain-panel left" />
           <div className="curtain-panel right" />
           <div className="curtain-mark">
-            <img src="/media/logo.png" alt="" />
+            <img src={asset("/media/logo.png")} alt="" />
             <strong>El Naranjo</strong>
             <span>Huehuetenango · 1,920 msnm</span>
           </div>
@@ -316,7 +324,7 @@ export default function Landing() {
       <div className="progress" style={{ width: `${progress}%` }} />
       <header className={`nav ${scrolled || menu ? "scrolled" : ""} ${menu ? "open" : ""}`}>
         <a className="brand" href="#inicio" onClick={() => setMenu(false)}>
-          <img src="/media/logo.png" alt="El Naranjo Farm" />
+          <img src={asset("/media/logo.png")} alt="El Naranjo Farm" />
           <span>
             <strong>El Naranjo</strong>
             <small>Huehuetenango</small>
@@ -426,7 +434,7 @@ export default function Landing() {
         <section id="finca">
           <div className="wrap story">
             <div className="story-photo reveal reveal-clip">
-              <img data-parallax="0.14" src={safeSrc(data.about?.image) || "/media/founder.jpg"} alt={en ? "The farm" : "La finca"} />
+              <img data-parallax="0.14" src={safeSrc(data.about?.image) || asset("/media/founder.jpg")} alt={en ? "The farm" : "La finca"} />
               <div className="photo-cap">{tx(data.contact?.location, lang)}</div>
             </div>
             <div className="reveal">
@@ -440,7 +448,7 @@ export default function Landing() {
         </section>
 
         <section className="climate" id="microclima">
-          <img data-parallax="0.18" src={safeSrc(data.climate?.image) || "/media/slope.jpg"} alt="" />
+          <img data-parallax="0.18" src={safeSrc(data.climate?.image) || asset("/media/slope.jpg")} alt="" />
           <div className="shade" />
           <div className="wrap">
             <p className="eyebrow">{tx(data.climate?.eyebrow, lang)}</p>
@@ -452,7 +460,7 @@ export default function Landing() {
         <section className="band" id="proceso">
           <div className="wrap process">
             <div className="process-photo reveal">
-              <img src="/media/drying.jpg" alt={en ? "Coffee drying on raised beds" : "Café secándose en camas elevadas"} />
+              <img src={asset("/media/drying.jpg")} alt={en ? "Coffee drying on raised beds" : "Café secándose en camas elevadas"} />
             </div>
             <div>
               <p className="eyebrow">{tx(data.process?.eyebrow, lang)}</p>
@@ -536,9 +544,7 @@ export default function Landing() {
                         {lot.code ? <span className="meta">{lot.code}</span> : null}
                       </header>
                       <h3>{lot.variety}</h3>
-                      <p className="meta">
-                        {[lot.process, lot.harvest, lot.qq ? `${lot.qq} qq` : "", lot.price].filter(Boolean).join(" · ")}
-                      </p>
+                      <p className="meta">{lotLine(lot, en)}</p>
                       <p className="notes">{tx(lot.notes, lang)}</p>
                       <button className="btn dark" type="button" onClick={() => askLot(lot.variety)}>
                         {en ? "Ask about this lot" : "Consultar este lote"}
@@ -696,14 +702,14 @@ export default function Landing() {
       <footer className="site">
         <div className="wrap foot">
           <div className="foot-brand">
-            <img src="/media/logo.png" alt="" />
+            <img src={asset("/media/logo.png")} alt="" />
             <div>
               <strong>Finca El Naranjo</strong>
               <div>Specialty coffee · Huehuetenango</div>
             </div>
           </div>
           <div>
-            {data.contact?.phone} · <a href="/admin">{en ? "Farm desk" : "Acceso finca"}</a>
+            {data.contact?.phone} · <a href={asset("/admin")}>{en ? "Farm desk" : "Acceso finca"}</a>
           </div>
         </div>
       </footer>
