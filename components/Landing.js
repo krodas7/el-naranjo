@@ -37,10 +37,15 @@ function tx(value, lang) {
   return value[lang] || value.es || "";
 }
 
-function lotLine(lot, en) {
-  const process = en && lot.process === "Lavado tradicional" ? "Traditional washed" : lot.process;
-  const harvest = en && lot.harvest === "Cosecha en finca" ? "Current harvest" : lot.harvest;
+function lotLine(lot, lang) {
+  const process = typeof lot.process === "object" ? tx(lot.process, lang) : lang === "en" && lot.process === "Lavado tradicional" ? "Traditional washed" : lot.process;
+  const harvest = typeof lot.harvest === "object" ? tx(lot.harvest, lang) : lang === "en" && lot.harvest === "Cosecha en finca" ? "Current harvest" : lot.harvest;
   return [process, harvest, lot.qq ? `${lot.qq} qq` : "", lot.price].filter(Boolean).join(" · ");
+}
+
+function copy(value, lang, fallback) {
+  const text = tx(value, lang);
+  return text || fallback;
 }
 
 function Paragraphs({ text }) {
@@ -230,6 +235,9 @@ export default function Landing() {
   }, [menu, lightbox, curtain]);
 
   const gallery = (data.gallery || []).filter((item) => item.visible !== false && safeSrc(item.src));
+  const navItems = data.nav?.length ? data.nav : NAV.map(([id, es, english]) => ({ id, es, en: english }));
+  const ticker = data.ticker?.length ? data.ticker : TICKER;
+  const categories = data.categories?.length ? data.categories : CATS.slice(1).map(([id, es, english]) => ({ id, es, en: english }));
   const shown = gallery.filter((item) => filter === "todas" || item.category === filter);
   const lots = (data.lots || []).filter((item) => item.visible !== false);
   const whatsapp = String(data.contact?.whatsapp || "").replace(/\D/g, "");
@@ -331,16 +339,16 @@ export default function Landing() {
           </span>
         </a>
         <nav className="nav-links">
-          {NAV.map(([id, es, english]) => (
+          {navItems.map((item) => (
             <a
-              key={id}
-              href={`#${id}`}
+              key={item.id}
+              href={`#${item.id}`}
               onClick={(event) => {
                 event.preventDefault();
-                jump(id);
+                jump(item.id);
               }}
             >
-              {en ? english : es}
+              {en ? item.en : item.es}
             </a>
           ))}
         </nav>
@@ -388,10 +396,10 @@ export default function Landing() {
             <p className="hero-sub">{tx(data.hero?.subtitle, lang)}</p>
             <div className="hero-actions">
               <button className="btn" type="button" onClick={() => jump("lotes")}>
-                {en ? "See the lots" : "Ver lotes"}
+                {copy(data.headings?.heroLots, lang, en ? "See the lots" : "Ver lotes")}
               </button>
               <button className="btn ghost" type="button" onClick={() => jump("contacto")}>
-                {en ? "Write to the farm" : "Escribir a la finca"}
+                {copy(data.headings?.heroWrite, lang, en ? "Write to the farm" : "Escribir a la finca")}
               </button>
             </div>
             {slides.length > 1 ? (
@@ -406,7 +414,7 @@ export default function Landing() {
 
         <div className="marquee" aria-hidden="true">
           <div className="marquee-track">
-            {[...TICKER, ...TICKER].map((item, index) => (
+            {[...ticker, ...ticker].map((item, index) => (
               <span key={`${item}-${index}`}>
                 {item}
                 <i>·</i>
@@ -416,7 +424,7 @@ export default function Landing() {
         </div>
         <div className="marquee marquee-big" aria-hidden="true">
           <div className="marquee-track reverse">
-            {[...TICKER, ...TICKER].map((item, index) => (
+            {[...ticker, ...ticker].map((item, index) => (
               <span key={`b-${item}-${index}`}>{item}</span>
             ))}
           </div>
@@ -460,7 +468,7 @@ export default function Landing() {
         <section className="band" id="proceso">
           <div className="wrap process">
             <div className="process-photo reveal">
-              <img src={asset("/media/drying.jpg")} alt={en ? "Coffee drying on raised beds" : "Café secándose en camas elevadas"} />
+              <img src={safeSrc(data.process?.image) || asset("/media/drying.jpg")} alt={en ? "Coffee drying on raised beds" : "Café secándose en camas elevadas"} />
             </div>
             <div>
               <p className="eyebrow">{tx(data.process?.eyebrow, lang)}</p>
@@ -505,8 +513,8 @@ export default function Landing() {
         <section id="variedades">
           <div className="wrap">
             <div className="reveal">
-              <p className="eyebrow">{en ? "In the grove" : "En el cafetal"}</p>
-              <h2>{en ? "Varieties grown on the farm." : "Variedades que crecen en la finca."}</h2>
+              <p className="eyebrow">{copy(data.headings?.varieties?.eyebrow, lang, en ? "In the grove" : "En el cafetal")}</p>
+              <h2>{copy(data.headings?.varieties?.title, lang, en ? "Varieties grown on the farm." : "Variedades que crecen en la finca.")}</h2>
             </div>
             <div className="variety-grid">
               {(data.varieties || []).map((variety, index) => (
@@ -524,37 +532,43 @@ export default function Landing() {
           <div className="wrap">
             <div className="lots-head reveal">
               <div>
-                <p className="eyebrow">{en ? "For roasters and buyers" : "Para tostadores y compradores"}</p>
-                <h2>{en ? "Lots from the farm." : "Lotes de la finca."}</h2>
+                <p className="eyebrow">{copy(data.headings?.lots?.eyebrow, lang, en ? "For roasters and buyers" : "Para tostadores y compradores")}</p>
+                <h2>{copy(data.headings?.lots?.title, lang, en ? "Lots from the farm." : "Lotes de la finca.")}</h2>
               </div>
               <p>
-                {en
-                  ? "Offers for Guatemala and for buyers abroad. Volume and price are confirmed with the farm when a lot is published."
-                  : "Oferta para Guatemala y para compradores en el exterior. El volumen y el precio se confirman con la finca cuando el lote está publicado."}
+                {copy(
+                  data.headings?.lots?.intro,
+                  lang,
+                  en
+                    ? "Offers for Guatemala and for buyers abroad. Volume and price are confirmed with the farm when a lot is published."
+                    : "Oferta para Guatemala y para compradores en el exterior. El volumen y el precio se confirman con la finca cuando el lote está publicado."
+                )}
               </p>
             </div>
             {lots.length ? (
               <div className="lot-grid">
                 {lots.map((lot) => {
-                  const status = STATUS[lot.status] || STATUS.consulta;
+                  const status = data.statuses?.[lot.status] || data.statuses?.consulta;
+                  const fallback = STATUS[lot.status] || STATUS.consulta;
+                  const label = status ? tx(status, lang) : en ? fallback[1] : fallback[0];
                   return (
                     <article className="lot reveal" key={lot.id}>
                       <header>
-                        <span className={`pill ${lot.status || "consulta"}`}>{en ? status[1] : status[0]}</span>
+                        <span className={`pill ${lot.status || "consulta"}`}>{label}</span>
                         {lot.code ? <span className="meta">{lot.code}</span> : null}
                       </header>
                       <h3>{lot.variety}</h3>
-                      <p className="meta">{lotLine(lot, en)}</p>
+                      <p className="meta">{lotLine(lot, lang)}</p>
                       <p className="notes">{tx(lot.notes, lang)}</p>
                       <button className="btn dark" type="button" onClick={() => askLot(lot.variety)}>
-                        {en ? "Ask about this lot" : "Consultar este lote"}
+                        {copy(data.headings?.lots?.ask, lang, en ? "Ask about this lot" : "Consultar este lote")}
                       </button>
                     </article>
                   );
                 })}
               </div>
             ) : (
-              <p>{en ? "The farm has not published lots yet. Write to us and we will share the current offer." : "La finca todavía no publica lotes. Escríbenos y te compartimos la oferta vigente."}</p>
+              <p>{copy(data.headings?.lots?.empty, lang, en ? "The farm has not published lots yet. Write to us and we will share the current offer." : "La finca todavía no publica lotes. Escríbenos y te compartimos la oferta vigente.")}</p>
             )}
           </div>
         </section>
@@ -562,13 +576,13 @@ export default function Landing() {
         <section id="galeria">
           <div className="wrap">
             <div className="reveal">
-              <p className="eyebrow">{en ? "The farm, in pictures" : "La finca, en fotos"}</p>
-              <h2>{en ? "Chivacabé, up close." : "Chivacabé, de cerca."}</h2>
+              <p className="eyebrow">{copy(data.headings?.gallery?.eyebrow, lang, en ? "The farm, in pictures" : "La finca, en fotos")}</p>
+              <h2>{copy(data.headings?.gallery?.title, lang, en ? "Chivacabé, up close." : "Chivacabé, de cerca.")}</h2>
             </div>
             <div className="filters">
-              {CATS.filter(([id]) => id === "todas" || gallery.some((item) => item.category === id)).map(([id, es, english]) => (
-                <button key={id} className={filter === id ? "on" : ""} type="button" onClick={() => setFilter(id)}>
-                  {en ? english : es}
+              {[{ id: "todas", es: "Todas", en: "All" }, ...categories].filter((item) => item.id === "todas" || gallery.some((photo) => photo.category === item.id)).map((item) => (
+                <button key={item.id} className={filter === item.id ? "on" : ""} type="button" onClick={() => setFilter(item.id)}>
+                  {en ? item.en : item.es}
                 </button>
               ))}
             </div>
@@ -591,12 +605,16 @@ export default function Landing() {
         <section id="contacto">
           <div className="wrap contact">
             <div>
-              <p className="eyebrow">{en ? "Contact" : "Contacto"}</p>
-              <h2>{en ? "Write from Guatemala or from abroad." : "Escríbenos desde Guatemala o desde afuera."}</h2>
+              <p className="eyebrow">{copy(data.headings?.contact?.eyebrow, lang, en ? "Contact" : "Contacto")}</p>
+              <h2>{copy(data.headings?.contact?.title, lang, en ? "Write from Guatemala or from abroad." : "Escríbenos desde Guatemala o desde afuera.")}</h2>
               <p>
-                {en
-                  ? "The farm receives visitors near the capital of Huehuetenango. Call, write on WhatsApp, or leave your details."
-                  : "La finca recibe visitas, cerca de la cabecera de Huehuetenango. Llama, escribe por WhatsApp o deja tus datos."}
+                {copy(
+                  data.headings?.contact?.intro,
+                  lang,
+                  en
+                    ? "The farm receives visitors near the capital of Huehuetenango. Call, write on WhatsApp, or leave your details."
+                    : "La finca recibe visitas, cerca de la cabecera de Huehuetenango. Llama, escribe por WhatsApp o deja tus datos."
+                )}
               </p>
               <ul className="contact-list">
                 <li>
@@ -615,7 +633,7 @@ export default function Landing() {
                 ) : null}
               </ul>
               <a className="btn" href={data.contact?.maps || "#"} target="_blank" rel="noreferrer">
-                {en ? "Open the map" : "Abrir el mapa"}
+                {copy(data.headings?.contact?.map, lang, en ? "Open the map" : "Abrir el mapa")}
               </a>
             </div>
             {sent ? (
@@ -704,8 +722,8 @@ export default function Landing() {
           <div className="foot-brand">
             <img src={asset("/media/logo.png")} alt="" />
             <div>
-              <strong>Finca El Naranjo</strong>
-              <div>Specialty coffee · Huehuetenango</div>
+              <strong>{data.footer?.name || "Finca El Naranjo"}</strong>
+              <div>{copy(data.footer?.line, lang, en ? "Specialty coffee · Huehuetenango" : "Café de especialidad · Huehuetenango")}</div>
             </div>
           </div>
           <div>

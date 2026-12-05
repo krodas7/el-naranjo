@@ -5,11 +5,30 @@ import { asset } from "../lib/asset";
 
 const TABS = [
   ["portada", "Portada"],
-  ["textos", "Textos"],
-  ["galeria", "Galería"],
+  ["finca", "La finca"],
+  ["proceso", "Proceso"],
+  ["gente", "Gente"],
+  ["variedades", "Variedades"],
+  ["cifras", "Cifras"],
   ["lotes", "Lotes"],
+  ["galeria", "Galería"],
+  ["contacto", "Contacto"],
   ["mensajes", "Mensajes"],
 ];
+
+const NAV_IDS = [
+  ["finca", "La finca"],
+  ["proceso", "Proceso"],
+  ["variedades", "Variedades"],
+  ["lotes", "Lotes"],
+  ["galeria", "Galería"],
+  ["contacto", "Contacto"],
+];
+
+const KNOWN = {
+  "Lavado tradicional": "Traditional washed",
+  "Cosecha en finca": "Current harvest",
+};
 
 function fingerprint(site) {
   if (!site) return "";
@@ -17,8 +36,23 @@ function fingerprint(site) {
   return JSON.stringify(rest);
 }
 
+function moveList(list, index, direction) {
+  const target = index + direction;
+  if (!Array.isArray(list) || target < 0 || target >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  next.splice(target, 0, item);
+  return next;
+}
+
+function asBi(value) {
+  if (value && typeof value === "object") return { es: value.es || "", en: value.en || "" };
+  const text = typeof value === "string" ? value : "";
+  return { es: text, en: KNOWN[text] || text };
+}
+
 function Bilingual({ label, value, onChange, rows }) {
-  const current = value || { es: "", en: "" };
+  const current = asBi(value);
   const Field = rows ? "textarea" : "input";
   return (
     <div className="cms-field">
@@ -26,30 +60,70 @@ function Bilingual({ label, value, onChange, rows }) {
       <div className="bi">
         <label>
           ES
-          <Field rows={rows} value={current.es || ""} onChange={(event) => onChange({ ...current, es: event.target.value })} />
+          <Field rows={rows} value={current.es} onChange={(event) => onChange({ ...current, es: event.target.value })} />
         </label>
         <label>
           EN
-          <Field rows={rows} value={current.en || ""} onChange={(event) => onChange({ ...current, en: event.target.value })} />
+          <Field rows={rows} value={current.en} onChange={(event) => onChange({ ...current, en: event.target.value })} />
         </label>
       </div>
     </div>
   );
 }
 
-function ImagePick({ label, value, gallery, onChange }) {
+function Field({ label, value, onChange }) {
   return (
     <label className="cms-field">
-      <span>{label}</span>
-      <select value={value || ""} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Sin foto</option>
-        {(gallery || []).map((item) => (
-          <option key={item.id} value={item.src}>
-            {item.caption?.es || item.src}
-          </option>
-        ))}
-      </select>
+      {label}
+      <input value={value || ""} onChange={(event) => onChange(event.target.value)} />
     </label>
+  );
+}
+
+function ImagePick({ label, value, gallery, onChange }) {
+  return (
+    <div className="cms-field">
+      <span>{label}</span>
+      <div className="pick">
+        {value ? <img src={asset(value)} alt="" /> : <span className="pick-empty">Sin foto</span>}
+        <select value={value || ""} onChange={(event) => onChange(event.target.value)}>
+          <option value="">Sin foto</option>
+          {(gallery || []).map((item) => (
+            <option key={item.id || item.src} value={item.src}>
+              {item.caption?.es || item.src}
+            </option>
+          ))}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function ItemCard({ title, children, onUp, onDown, onRemove, removeLabel = "Quitar" }) {
+  return (
+    <article className="editor-card">
+      <header>
+        <strong>{title}</strong>
+        <div className="row-actions">
+          {onUp ? (
+            <button type="button" onClick={onUp}>
+              Subir
+            </button>
+          ) : null}
+          {onDown ? (
+            <button type="button" onClick={onDown}>
+              Bajar
+            </button>
+          ) : null}
+          {onRemove ? (
+            <button type="button" onClick={onRemove}>
+              {removeLabel}
+            </button>
+          ) : null}
+        </div>
+      </header>
+      {children}
+    </article>
   );
 }
 
@@ -104,19 +178,26 @@ export default function AdminApp() {
   async function login(event) {
     event.preventDefault();
     setLoginError("");
-    const response = await fetch("/api/admin/login", {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
-    if (!response.ok) {
-      setLoginError("Clave incorrecta.");
-      return;
+    setBusy(true);
+    try {
+      const response = await fetch("/api/admin/login", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (!response.ok) {
+        setLoginError("Clave incorrecta.");
+        return;
+      }
+      await load();
+      setAuthed(true);
+      setPassword("");
+    } catch {
+      setLoginError("No se pudo entrar. Revisa la conexión.");
+    } finally {
+      setBusy(false);
     }
-    await load();
-    setAuthed(true);
-    setPassword("");
   }
 
   async function logout() {
@@ -130,21 +211,26 @@ export default function AdminApp() {
     setBusy(true);
     setError("");
     setNotice("");
-    const response = await fetch("/api/admin/content", {
-      method: "PUT",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const saved = await response.json();
-    setBusy(false);
-    if (!response.ok) {
-      setError("No se pudo guardar.");
-      return;
+    try {
+      const response = await fetch("/api/admin/content", {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const saved = await response.json();
+      if (!response.ok) {
+        setError("No se pudo guardar.");
+        return;
+      }
+      setData(saved);
+      setBaseline(fingerprint(saved));
+      setNotice("Cambios guardados. Ya se ven en el sitio.");
+    } catch {
+      setError("No se pudo guardar. La conexión se cortó.");
+    } finally {
+      setBusy(false);
     }
-    setData(saved);
-    setBaseline(fingerprint(saved));
-    setNotice("Cambios guardados.");
   }
 
   async function upload(fileList) {
@@ -152,17 +238,22 @@ export default function AdminApp() {
     if (!files.length) return;
     setBusy(true);
     setError("");
-    const body = new FormData();
-    files.forEach((file) => body.append("files", file));
-    const response = await fetch("/api/admin/upload", { method: "POST", body, credentials: "include" });
-    const json = await response.json();
-    if (!response.ok) {
+    try {
+      const body = new FormData();
+      files.forEach((file) => body.append("files", file));
+      const response = await fetch("/api/admin/upload", { method: "POST", body, credentials: "include" });
+      const json = await response.json();
+      if (!response.ok) {
+        setError(json.error === "size" ? "Cada foto debe pesar menos de 8 MB." : "Usa fotos JPG, PNG o WebP.");
+        setBusy(false);
+        return;
+      }
+      const next = { ...data, gallery: [...(data.gallery || []), ...json.items] };
+      await save(next);
+    } catch {
       setBusy(false);
-      setError(json.error === "size" ? "Cada foto debe pesar menos de 8 MB." : "Usa fotos JPG, PNG o WebP.");
-      return;
+      setError("No se pudieron subir las fotos.");
     }
-    const next = { ...data, gallery: [...(data.gallery || []), ...json.items] };
-    await save(next);
   }
 
   async function markInquiry(id, read) {
@@ -172,46 +263,54 @@ export default function AdminApp() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, read }),
     });
+    if (!response.ok) {
+      setError("No se pudo actualizar el mensaje.");
+      return;
+    }
     const json = await response.json();
-    setData((current) => ({ ...current, inquiries: json.inquiries }));
+    setData((current) => ({ ...current, inquiries: json.inquiries || [] }));
   }
 
   async function deleteInquiry(id) {
+    if (!window.confirm("¿Eliminar este mensaje?")) return;
     const response = await fetch("/api/admin/inquiries", {
       method: "PATCH",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, delete: true }),
     });
+    if (!response.ok) {
+      setError("No se pudo eliminar el mensaje.");
+      return;
+    }
     const json = await response.json();
-    setData((current) => ({ ...current, inquiries: json.inquiries }));
+    setData((current) => ({ ...current, inquiries: json.inquiries || [] }));
   }
 
-  if (!ready) {
-    return <div className="cms-root" />;
-  }
+  if (!ready) return <div className="cms-root cms-loading">Abriendo el escritorio…</div>;
 
   if (!authed) {
     return (
       <div className="login" style={{ backgroundImage: `url(${asset("/media/path.jpg")})` }}>
         <form className="login-card" onSubmit={login}>
           <img src={asset("/media/logo.png")} alt="" />
-          <h1>Escritorio de la finca</h1>
-          <p>Aquí se publican fotos, lotes y los mensajes que llegan del sitio.</p>
+          <p className="login-kicker">Finca El Naranjo</p>
+          <h1>Escritorio</h1>
+          <p>Desde aquí se edita todo el sitio: textos, fotos, cifras, lotes y mensajes.</p>
           <label className="cms-field">
             Clave
             <input type="password" value={password} autoComplete="current-password" onChange={(event) => setPassword(event.target.value)} />
           </label>
           {loginError ? <p className="form-error">{loginError}</p> : null}
-          <button className="btn" type="submit">
-            Entrar
+          <button className="btn" type="submit" disabled={busy}>
+            {busy ? "Entrando…" : "Entrar"}
           </button>
         </form>
       </div>
     );
   }
 
-  if (!data) return <div className="cms-root" />;
+  if (!data) return <div className="cms-root cms-loading">Cargando el contenido…</div>;
 
   const unread = (data.inquiries || []).filter((item) => !item.read).length;
 
@@ -219,13 +318,18 @@ export default function AdminApp() {
     <div className="cms-root">
       <div className="cms-shell">
         <aside className="cms-side">
-          <img src={asset("/media/logo.png")} alt="" />
-          <strong>El Naranjo</strong>
+          <a className="cms-brand" href={asset("/")} target="_blank" rel="noreferrer">
+            <img src={asset("/media/logo.png")} alt="" />
+            <span>
+              <strong>El Naranjo</strong>
+              <small>Escritorio</small>
+            </span>
+          </a>
           <nav>
             {TABS.map(([id, label]) => (
               <button key={id} className={tab === id ? "on" : ""} type="button" onClick={() => setTab(id)}>
                 {label}
-                {id === "mensajes" && unread ? ` (${unread})` : ""}
+                {id === "mensajes" && unread ? <em>{unread}</em> : null}
               </button>
             ))}
           </nav>
@@ -241,12 +345,13 @@ export default function AdminApp() {
         <main className="cms-main">
           <div className="cms-top">
             <div>
+              <p className="cms-kicker">Contenido del sitio</p>
               <h1>{TABS.find(([id]) => id === tab)?.[1]}</h1>
               {notice ? <div className="notice">{notice}</div> : null}
               {error ? <div className="form-error">{error}</div> : null}
             </div>
             <div className="cms-actions">
-              {dirty ? <span>Hay cambios sin guardar</span> : <span>Al día</span>}
+              <span className={dirty ? "dirty" : "clean"}>{dirty ? "Hay cambios sin guardar" : "Al día"}</span>
               <button className="btn dark" type="button" disabled={!dirty || busy} onClick={() => save()}>
                 {busy ? "Guardando…" : "Guardar cambios"}
               </button>
@@ -254,9 +359,14 @@ export default function AdminApp() {
           </div>
 
           {tab === "portada" ? <Portada data={data} setData={setData} /> : null}
-          {tab === "textos" ? <Textos data={data} setData={setData} /> : null}
-          {tab === "galeria" ? <Galeria data={data} setData={setData} upload={upload} busy={busy} /> : null}
+          {tab === "finca" ? <Finca data={data} setData={setData} /> : null}
+          {tab === "proceso" ? <Proceso data={data} setData={setData} /> : null}
+          {tab === "gente" ? <Gente data={data} setData={setData} /> : null}
+          {tab === "variedades" ? <Variedades data={data} setData={setData} /> : null}
+          {tab === "cifras" ? <Cifras data={data} setData={setData} /> : null}
           {tab === "lotes" ? <Lotes data={data} setData={setData} /> : null}
+          {tab === "galeria" ? <Galeria data={data} setData={setData} upload={upload} busy={busy} /> : null}
+          {tab === "contacto" ? <Contacto data={data} setData={setData} /> : null}
           {tab === "mensajes" ? <Mensajes data={data} markInquiry={markInquiry} deleteInquiry={deleteInquiry} /> : null}
         </main>
       </div>
@@ -264,223 +374,356 @@ export default function AdminApp() {
   );
 }
 
-function Portada({ data, setData }) {
-  const contact = data.contact || {};
-  const hero = data.hero || {};
-  return (
-    <div className="cms-grid">
-      <section className="panel">
-        <h2>Contacto</h2>
-        <label className="cms-field">
-          Teléfono
-          <input value={contact.phone || ""} onChange={(event) => setData({ ...data, contact: { ...contact, phone: event.target.value } })} />
-        </label>
-        <label className="cms-field">
-          WhatsApp (solo números, con código de país)
-          <input value={contact.whatsapp || ""} onChange={(event) => setData({ ...data, contact: { ...contact, whatsapp: event.target.value } })} />
-        </label>
-        <label className="cms-field">
-          Correo
-          <input value={contact.email || ""} onChange={(event) => setData({ ...data, contact: { ...contact, email: event.target.value } })} />
-        </label>
-        <label className="cms-field">
-          Enlace del mapa
-          <input value={contact.maps || ""} onChange={(event) => setData({ ...data, contact: { ...contact, maps: event.target.value } })} />
-        </label>
-        <Bilingual label="Lugar" value={contact.location} onChange={(location) => setData({ ...data, contact: { ...contact, location } })} />
-      </section>
-      <section className="panel">
-        <h2>Portada</h2>
-        <Bilingual label="Línea pequeña" value={hero.kicker} onChange={(kicker) => setData({ ...data, hero: { ...hero, kicker } })} />
-        <Bilingual label="Título (segunda línea después de un salto)" rows={3} value={hero.title} onChange={(title) => setData({ ...data, hero: { ...hero, title } })} />
-        <Bilingual label="Texto" rows={4} value={hero.subtitle} onChange={(subtitle) => setData({ ...data, hero: { ...hero, subtitle } })} />
-        <p>Las fotos de la portada se eligen en Galería, con la casilla “Portada”.</p>
-      </section>
-    </div>
-  );
+function setGroup(data, setData, group, key, value) {
+  setData({
+    ...data,
+    headings: { ...data.headings, [group]: { ...(data.headings?.[group] || {}), [key]: value } },
+  });
 }
 
-function Textos({ data, setData }) {
-  const about = data.about || {};
-  const climate = data.climate || {};
-  const process = data.process || {};
-  const people = data.people || {};
+function Portada({ data, setData }) {
+  const hero = data.hero || {};
+  const headings = data.headings || {};
   return (
     <>
       <section className="panel">
-        <h2>La finca</h2>
-        <Bilingual label="Encabezado" value={about.eyebrow} onChange={(eyebrow) => setData({ ...data, about: { ...about, eyebrow } })} />
-        <Bilingual label="Título" value={about.title} onChange={(title) => setData({ ...data, about: { ...about, title } })} />
-        <Bilingual label="Texto" rows={8} value={about.body} onChange={(body) => setData({ ...data, about: { ...about, body } })} />
-        <ImagePick label="Foto" gallery={data.gallery} value={about.image} onChange={(image) => setData({ ...data, about: { ...about, image } })} />
+        <h2>Título de entrada</h2>
+        <Bilingual label="Línea pequeña" value={hero.kicker} onChange={(kicker) => setData({ ...data, hero: { ...hero, kicker } })} />
+        <Bilingual label="Título. La segunda línea va después de un salto." rows={3} value={hero.title} onChange={(title) => setData({ ...data, hero: { ...hero, title } })} />
+        <Bilingual label="Texto" rows={4} value={hero.subtitle} onChange={(subtitle) => setData({ ...data, hero: { ...hero, subtitle } })} />
+        <Bilingual label="Botón de lotes" value={headings.heroLots} onChange={(heroLots) => setData({ ...data, headings: { ...headings, heroLots } })} />
+        <Bilingual label="Botón de escribir" value={headings.heroWrite} onChange={(heroWrite) => setData({ ...data, headings: { ...headings, heroWrite } })} />
+        <p className="hint">Las fotos grandes de la portada se marcan en Galería, con la casilla Portada. Entran hasta cuatro.</p>
       </section>
       <section className="panel">
-        <h2>Microclima</h2>
-        <Bilingual label="Encabezado" value={climate.eyebrow} onChange={(eyebrow) => setData({ ...data, climate: { ...climate, eyebrow } })} />
-        <Bilingual label="Frase" value={climate.quote} onChange={(quote) => setData({ ...data, climate: { ...climate, quote } })} />
-        <Bilingual label="Texto" rows={4} value={climate.text} onChange={(text) => setData({ ...data, climate: { ...climate, text } })} />
-        <ImagePick label="Foto" gallery={data.gallery} value={climate.image} onChange={(image) => setData({ ...data, climate: { ...climate, image } })} />
-      </section>
-      <section className="panel">
-        <h2>Proceso</h2>
-        <Bilingual label="Encabezado" value={process.eyebrow} onChange={(eyebrow) => setData({ ...data, process: { ...process, eyebrow } })} />
-        <Bilingual label="Título" value={process.title} onChange={(title) => setData({ ...data, process: { ...process, title } })} />
-        <Bilingual label="Introducción" rows={3} value={process.intro} onChange={(intro) => setData({ ...data, process: { ...process, intro } })} />
-        {(process.steps || []).map((step, index) => (
-          <div key={index} className="lot-edit">
-            <Bilingual
-              label={`Paso ${index + 1}`}
-              value={step.title}
-              onChange={(title) => {
-                const steps = process.steps.map((item, itemIndex) => (itemIndex === index ? { ...item, title } : item));
-                setData({ ...data, process: { ...process, steps } });
-              }}
-            />
-            <Bilingual
-              label="Detalle"
-              rows={3}
-              value={step.text}
-              onChange={(text) => {
-                const steps = process.steps.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item));
-                setData({ ...data, process: { ...process, steps } });
-              }}
-            />
-          </div>
-        ))}
-      </section>
-      <section className="panel">
-        <h2>Gente</h2>
-        <Bilingual label="Encabezado" value={people.eyebrow} onChange={(eyebrow) => setData({ ...data, people: { ...people, eyebrow } })} />
-        <Bilingual label="Título" value={people.title} onChange={(title) => setData({ ...data, people: { ...people, title } })} />
-        <Bilingual label="Introducción" rows={3} value={people.intro} onChange={(intro) => setData({ ...data, people: { ...people, intro } })} />
-        {(people.cards || []).map((card, index) => (
-          <div key={index} className="lot-edit">
-            <ImagePick
-              label={`Foto ${index + 1}`}
-              gallery={data.gallery}
-              value={card.image}
-              onChange={(image) => {
-                const cards = people.cards.map((item, itemIndex) => (itemIndex === index ? { ...item, image } : item));
-                setData({ ...data, people: { ...people, cards } });
-              }}
-            />
-            <Bilingual
-              label="Título"
-              value={card.title}
-              onChange={(title) => {
-                const cards = people.cards.map((item, itemIndex) => (itemIndex === index ? { ...item, title } : item));
-                setData({ ...data, people: { ...people, cards } });
-              }}
-            />
-            <Bilingual
-              label="Texto"
-              rows={3}
-              value={card.text}
-              onChange={(text) => {
-                const cards = people.cards.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item));
-                setData({ ...data, people: { ...people, cards } });
-              }}
-            />
-          </div>
-        ))}
-      </section>
-      <section className="panel">
-        <h2>Variedades</h2>
-        {(data.varieties || []).map((variety, index) => (
-          <div key={index} className="lot-edit">
+        <h2>Menú</h2>
+        {(data.nav || []).map((item, index) => (
+          <ItemCard
+            key={`${item.id}-${index}`}
+            title={item.es || "Enlace"}
+            onUp={() => setData({ ...data, nav: moveList(data.nav, index, -1) })}
+            onDown={() => setData({ ...data, nav: moveList(data.nav, index, 1) })}
+            onRemove={() => setData({ ...data, nav: data.nav.filter((_, itemIndex) => itemIndex !== index) })}
+          >
             <label className="cms-field">
-              Nombre
-              <input
-                value={variety.name}
+              Sección
+              <select
+                value={item.id}
                 onChange={(event) => {
-                  const varieties = data.varieties.map((item, itemIndex) => (itemIndex === index ? { ...item, name: event.target.value } : item));
-                  setData({ ...data, varieties });
+                  const nav = data.nav.map((link, linkIndex) => (linkIndex === index ? { ...link, id: event.target.value } : link));
+                  setData({ ...data, nav });
                 }}
-              />
+              >
+                {NAV_IDS.map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </label>
             <Bilingual
-              label="Texto"
-              rows={3}
-              value={variety.text}
-              onChange={(text) => {
-                const varieties = data.varieties.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item));
-                setData({ ...data, varieties });
+              label="Nombre en el menú"
+              value={item}
+              onChange={(next) => {
+                const nav = data.nav.map((link, linkIndex) => (linkIndex === index ? { ...link, es: next.es, en: next.en } : link));
+                setData({ ...data, nav });
               }}
             />
-            <button
-              className="text-btn"
-              type="button"
-              onClick={() => setData({ ...data, varieties: data.varieties.filter((_, itemIndex) => itemIndex !== index) })}
-            >
-              Quitar
-            </button>
-          </div>
+          </ItemCard>
         ))}
-        <button
-          className="btn dark"
-          type="button"
-          onClick={() => setData({ ...data, varieties: [...(data.varieties || []), { name: "Nueva variedad", text: { es: "", en: "" } }] })}
-        >
-          Agregar variedad
+        <button className="btn dark" type="button" onClick={() => setData({ ...data, nav: [...(data.nav || []), { id: "finca", es: "Nueva sección", en: "New section" }] })}>
+          Agregar enlace
         </button>
       </section>
       <section className="panel">
-        <h2>Cifras</h2>
-        {(data.stats || []).map((stat, index) => (
-          <div key={index} className="cms-grid">
-            <label className="cms-field">
-              Número
-              <input
-                value={stat.value}
-                onChange={(event) => {
-                  const stats = data.stats.map((item, itemIndex) => (itemIndex === index ? { ...item, value: event.target.value } : item));
-                  setData({ ...data, stats });
-                }}
-              />
-            </label>
-            <label className="cms-field">
-              Sufijo
-              <input
-                value={stat.suffix || ""}
-                onChange={(event) => {
-                  const stats = data.stats.map((item, itemIndex) => (itemIndex === index ? { ...item, suffix: event.target.value } : item));
-                  setData({ ...data, stats });
-                }}
-              />
-            </label>
-            <Bilingual
-              label="Etiqueta"
-              value={stat.label}
-              onChange={(label) => {
-                const stats = data.stats.map((item, itemIndex) => (itemIndex === index ? { ...item, label } : item));
-                setData({ ...data, stats });
+        <h2>Cinta</h2>
+        <p className="hint">Las palabras que se mueven debajo de la portada.</p>
+        {(data.ticker || []).map((word, index) => (
+          <ItemCard
+            key={`${word}-${index}`}
+            title={word || "Palabra"}
+            onUp={() => setData({ ...data, ticker: moveList(data.ticker, index, -1) })}
+            onDown={() => setData({ ...data, ticker: moveList(data.ticker, index, 1) })}
+            onRemove={() => setData({ ...data, ticker: data.ticker.filter((_, itemIndex) => itemIndex !== index) })}
+          >
+            <Field
+              label="Texto"
+              value={word}
+              onChange={(value) => {
+                const ticker = data.ticker.map((item, itemIndex) => (itemIndex === index ? value : item));
+                setData({ ...data, ticker });
               }}
             />
-          </div>
+          </ItemCard>
         ))}
+        <button className="btn dark" type="button" onClick={() => setData({ ...data, ticker: [...(data.ticker || []), "Nuevo"] })}>
+          Agregar palabra
+        </button>
       </section>
     </>
   );
 }
 
-function Galeria({ data, setData, upload, busy }) {
-  function update(index, patch) {
-    const gallery = data.gallery.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item));
-    setData({ ...data, gallery });
+function Finca({ data, setData }) {
+  const about = data.about || {};
+  const climate = data.climate || {};
+  return (
+    <>
+      <section className="panel">
+        <h2>Historia</h2>
+        <Bilingual label="Encabezado" value={about.eyebrow} onChange={(eyebrow) => setData({ ...data, about: { ...about, eyebrow } })} />
+        <Bilingual label="Título" value={about.title} onChange={(title) => setData({ ...data, about: { ...about, title } })} />
+        <Bilingual label="Texto. Un salto de línea abre un párrafo nuevo." rows={8} value={about.body} onChange={(body) => setData({ ...data, about: { ...about, body } })} />
+        <ImagePick label="Foto" gallery={data.gallery} value={about.image} onChange={(image) => setData({ ...data, about: { ...about, image } })} />
+      </section>
+      <section className="panel">
+        <h2>El lugar</h2>
+        <Bilingual label="Encabezado" value={climate.eyebrow} onChange={(eyebrow) => setData({ ...data, climate: { ...climate, eyebrow } })} />
+        <Bilingual label="Frase grande" value={climate.quote} onChange={(quote) => setData({ ...data, climate: { ...climate, quote } })} />
+        <Bilingual label="Texto" rows={4} value={climate.text} onChange={(text) => setData({ ...data, climate: { ...climate, text } })} />
+        <ImagePick label="Foto de fondo" gallery={data.gallery} value={climate.image} onChange={(image) => setData({ ...data, climate: { ...climate, image } })} />
+      </section>
+    </>
+  );
+}
+
+function Proceso({ data, setData }) {
+  const process = data.process || {};
+  const steps = process.steps || [];
+  function setSteps(next) {
+    setData({ ...data, process: { ...process, steps: next } });
   }
-  function move(index, direction) {
-    const target = index + direction;
-    if (target < 0 || target >= data.gallery.length) return;
-    const gallery = [...data.gallery];
-    const [item] = gallery.splice(index, 1);
-    gallery.splice(target, 0, item);
-    setData({ ...data, gallery });
+  return (
+    <section className="panel">
+      <h2>Del corte al secado</h2>
+      <Bilingual label="Encabezado" value={process.eyebrow} onChange={(eyebrow) => setData({ ...data, process: { ...process, eyebrow } })} />
+      <Bilingual label="Título" value={process.title} onChange={(title) => setData({ ...data, process: { ...process, title } })} />
+      <Bilingual label="Introducción" rows={3} value={process.intro} onChange={(intro) => setData({ ...data, process: { ...process, intro } })} />
+      <ImagePick label="Foto" gallery={data.gallery} value={process.image} onChange={(image) => setData({ ...data, process: { ...process, image } })} />
+      {steps.map((step, index) => (
+        <ItemCard key={index} title={`Paso ${index + 1}`} onUp={() => setSteps(moveList(steps, index, -1))} onDown={() => setSteps(moveList(steps, index, 1))} onRemove={() => setSteps(steps.filter((_, itemIndex) => itemIndex !== index))}>
+          <Bilingual label="Título" value={step.title} onChange={(title) => setSteps(steps.map((item, itemIndex) => (itemIndex === index ? { ...item, title } : item)))} />
+          <Bilingual label="Detalle" rows={3} value={step.text} onChange={(text) => setSteps(steps.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item)))} />
+        </ItemCard>
+      ))}
+      <button className="btn dark" type="button" onClick={() => setSteps([...steps, { title: { es: "Nuevo paso", en: "New step" }, text: { es: "", en: "" } }])}>
+        Agregar paso
+      </button>
+    </section>
+  );
+}
+
+function Gente({ data, setData }) {
+  const people = data.people || {};
+  const cards = people.cards || [];
+  function setCards(next) {
+    setData({ ...data, people: { ...people, cards: next } });
+  }
+  return (
+    <section className="panel">
+      <h2>Quiénes lo hacen</h2>
+      <Bilingual label="Encabezado" value={people.eyebrow} onChange={(eyebrow) => setData({ ...data, people: { ...people, eyebrow } })} />
+      <Bilingual label="Título" value={people.title} onChange={(title) => setData({ ...data, people: { ...people, title } })} />
+      <Bilingual label="Introducción" rows={3} value={people.intro} onChange={(intro) => setData({ ...data, people: { ...people, intro } })} />
+      {cards.map((card, index) => (
+        <ItemCard key={index} title={card.title?.es || `Ficha ${index + 1}`} onUp={() => setCards(moveList(cards, index, -1))} onDown={() => setCards(moveList(cards, index, 1))} onRemove={() => setCards(cards.filter((_, itemIndex) => itemIndex !== index))}>
+          <ImagePick label="Foto" gallery={data.gallery} value={card.image} onChange={(image) => setCards(cards.map((item, itemIndex) => (itemIndex === index ? { ...item, image } : item)))} />
+          <Bilingual label="Título" value={card.title} onChange={(title) => setCards(cards.map((item, itemIndex) => (itemIndex === index ? { ...item, title } : item)))} />
+          <Bilingual label="Texto" rows={3} value={card.text} onChange={(text) => setCards(cards.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item)))} />
+        </ItemCard>
+      ))}
+      <button className="btn dark" type="button" onClick={() => setCards([...cards, { image: "", title: { es: "Nueva ficha", en: "New card" }, text: { es: "", en: "" } }])}>
+        Agregar ficha
+      </button>
+    </section>
+  );
+}
+
+function Variedades({ data, setData }) {
+  const varieties = data.varieties || [];
+  return (
+    <section className="panel">
+      <h2>En el cafetal</h2>
+      <Bilingual label="Encabezado de la sección" value={data.headings?.varieties?.eyebrow} onChange={(eyebrow) => setGroup(data, setData, "varieties", "eyebrow", eyebrow)} />
+      <Bilingual label="Título de la sección" value={data.headings?.varieties?.title} onChange={(title) => setGroup(data, setData, "varieties", "title", title)} />
+      {varieties.map((variety, index) => (
+        <ItemCard
+          key={`${variety.name}-${index}`}
+          title={variety.name || `Variedad ${index + 1}`}
+          onUp={() => setData({ ...data, varieties: moveList(varieties, index, -1) })}
+          onDown={() => setData({ ...data, varieties: moveList(varieties, index, 1) })}
+          onRemove={() => setData({ ...data, varieties: varieties.filter((_, itemIndex) => itemIndex !== index) })}
+        >
+          <Field label="Nombre" value={variety.name} onChange={(name) => setData({ ...data, varieties: varieties.map((item, itemIndex) => (itemIndex === index ? { ...item, name } : item)) })} />
+          <Bilingual label="Texto" rows={3} value={variety.text} onChange={(text) => setData({ ...data, varieties: varieties.map((item, itemIndex) => (itemIndex === index ? { ...item, text } : item)) })} />
+        </ItemCard>
+      ))}
+      <button className="btn dark" type="button" onClick={() => setData({ ...data, varieties: [...varieties, { name: "Nueva variedad", text: { es: "", en: "" } }] })}>
+        Agregar variedad
+      </button>
+    </section>
+  );
+}
+
+function Cifras({ data, setData }) {
+  const stats = data.stats || [];
+  return (
+    <section className="panel">
+      <h2>Números</h2>
+      <p className="hint">La cifra de árboles del texto original cuenta cafetos del cafetal, no árboles de sombra. Puedes cambiar el número y la etiqueta.</p>
+      {stats.map((stat, index) => (
+        <ItemCard
+          key={index}
+          title={stat.label?.es || `Cifra ${index + 1}`}
+          onUp={() => setData({ ...data, stats: moveList(stats, index, -1) })}
+          onDown={() => setData({ ...data, stats: moveList(stats, index, 1) })}
+          onRemove={() => setData({ ...data, stats: stats.filter((_, itemIndex) => itemIndex !== index) })}
+        >
+          <div className="cms-grid">
+            <Field label="Número" value={stat.value} onChange={(value) => setData({ ...data, stats: stats.map((item, itemIndex) => (itemIndex === index ? { ...item, value } : item)) })} />
+            <Field label="Sufijo" value={stat.suffix} onChange={(suffix) => setData({ ...data, stats: stats.map((item, itemIndex) => (itemIndex === index ? { ...item, suffix } : item)) })} />
+          </div>
+          <Bilingual label="Etiqueta" value={stat.label} onChange={(label) => setData({ ...data, stats: stats.map((item, itemIndex) => (itemIndex === index ? { ...item, label } : item)) })} />
+        </ItemCard>
+      ))}
+      <button className="btn dark" type="button" onClick={() => setData({ ...data, stats: [...stats, { value: "0", suffix: "", label: { es: "Nueva cifra", en: "New figure" } }] })}>
+        Agregar cifra
+      </button>
+    </section>
+  );
+}
+
+function Lotes({ data, setData }) {
+  const lots = data.lots || [];
+  const statuses = data.statuses || {};
+  function setLots(next) {
+    setData({ ...data, lots: next });
   }
   return (
     <>
+      <section className="panel">
+        <h2>Introducción</h2>
+        <Bilingual label="Encabezado" value={data.headings?.lots?.eyebrow} onChange={(eyebrow) => setGroup(data, setData, "lots", "eyebrow", eyebrow)} />
+        <Bilingual label="Título" value={data.headings?.lots?.title} onChange={(title) => setGroup(data, setData, "lots", "title", title)} />
+        <Bilingual label="Texto" rows={3} value={data.headings?.lots?.intro} onChange={(intro) => setGroup(data, setData, "lots", "intro", intro)} />
+        <Bilingual label="Si no hay lotes visibles" rows={3} value={data.headings?.lots?.empty} onChange={(empty) => setGroup(data, setData, "lots", "empty", empty)} />
+        <Bilingual label="Botón de cada lote" value={data.headings?.lots?.ask} onChange={(ask) => setGroup(data, setData, "lots", "ask", ask)} />
+      </section>
+      <section className="panel">
+        <h2>Nombres de estado</h2>
+        {Object.entries(statuses).map(([key, value]) => (
+          <Bilingual key={key} label={key} value={value} onChange={(next) => setData({ ...data, statuses: { ...statuses, [key]: next } })} />
+        ))}
+      </section>
+      {lots.map((lot, index) => (
+        <article className="panel lot-edit" key={lot.id || index}>
+          <header className="editor-head">
+            <h2>{lot.variety || "Lote nuevo"}</h2>
+            <div className="row-actions">
+              <button type="button" onClick={() => setLots(moveList(lots, index, -1))}>
+                Subir
+              </button>
+              <button type="button" onClick={() => setLots(moveList(lots, index, 1))}>
+                Bajar
+              </button>
+              <button type="button" onClick={() => setLots(lots.filter((_, itemIndex) => itemIndex !== index))}>
+                Eliminar
+              </button>
+            </div>
+          </header>
+          <div className="cms-grid">
+            <Field label="No. de partida" value={lot.code} onChange={(code) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, code } : item)))} />
+            <Field label="Variedad" value={lot.variety} onChange={(variety) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, variety } : item)))} />
+            <Field label="Quintales" value={lot.qq} onChange={(qq) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, qq } : item)))} />
+            <Field label="Precio" value={lot.price} onChange={(price) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, price } : item)))} />
+            <label className="cms-field">
+              Estado
+              <select value={lot.status || "consulta"} onChange={(event) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, status: event.target.value } : item)))}>
+                {Object.keys(statuses).map((key) => (
+                  <option key={key} value={key}>
+                    {statuses[key]?.es || key}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="checks">
+              <input type="checkbox" checked={lot.visible !== false} onChange={(event) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, visible: event.target.checked } : item)))} />
+              Visible en el sitio
+            </label>
+          </div>
+          <Bilingual label="Proceso" value={lot.process} onChange={(process) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, process } : item)))} />
+          <Bilingual label="Cosecha" value={lot.harvest} onChange={(harvest) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, harvest } : item)))} />
+          <Bilingual label="Nota" rows={4} value={lot.notes} onChange={(notes) => setLots(lots.map((item, itemIndex) => (itemIndex === index ? { ...item, notes } : item)))} />
+        </article>
+      ))}
+      <button
+        className="btn dark"
+        type="button"
+        onClick={() =>
+          setLots([
+            ...lots,
+            {
+              id: crypto.randomUUID(),
+              code: "",
+              variety: "Nuevo lote",
+              process: { es: "Lavado tradicional", en: "Traditional washed" },
+              harvest: { es: "", en: "" },
+              qq: "",
+              price: "",
+              status: "consulta",
+              visible: true,
+              notes: { es: "", en: "" },
+            },
+          ])
+        }
+      >
+        Agregar lote
+      </button>
+    </>
+  );
+}
+
+function Galeria({ data, setData, upload, busy }) {
+  const gallery = data.gallery || [];
+  const categories = data.categories || [];
+  function update(index, patch) {
+    setData({ ...data, gallery: gallery.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item)) });
+  }
+  return (
+    <>
+      <section className="panel">
+        <h2>Título</h2>
+        <Bilingual label="Encabezado" value={data.headings?.gallery?.eyebrow} onChange={(eyebrow) => setGroup(data, setData, "gallery", "eyebrow", eyebrow)} />
+        <Bilingual label="Título" value={data.headings?.gallery?.title} onChange={(title) => setGroup(data, setData, "gallery", "title", title)} />
+      </section>
+      <section className="panel">
+        <h2>Filtros</h2>
+        {categories.map((category, index) => (
+          <ItemCard
+            key={category.id || index}
+            title={category.es || "Filtro"}
+            onUp={() => setData({ ...data, categories: moveList(categories, index, -1) })}
+            onDown={() => setData({ ...data, categories: moveList(categories, index, 1) })}
+            onRemove={() => setData({ ...data, categories: categories.filter((_, itemIndex) => itemIndex !== index) })}
+          >
+            <Bilingual
+              label="Nombre"
+              value={category}
+              onChange={(next) => setData({ ...data, categories: categories.map((item, itemIndex) => (itemIndex === index ? { ...item, es: next.es, en: next.en } : item)) })}
+            />
+          </ItemCard>
+        ))}
+        <button
+          className="btn dark"
+          type="button"
+          onClick={() => setData({ ...data, categories: [...categories, { id: `seccion-${categories.length + 1}`, es: "Nueva", en: "New" }] })}
+        >
+          Agregar filtro
+        </button>
+      </section>
       <label className="drop">
         <strong>Subir fotos</strong>
-        <p>JPG, PNG o WebP. Se guardan al subirlas.</p>
+        <p>JPG, PNG o WebP, hasta 8 MB cada una. Se publican al subirlas.</p>
         <input
           type="file"
           accept="image/jpeg,image/png,image/webp"
@@ -493,19 +736,20 @@ function Galeria({ data, setData, upload, busy }) {
         />
       </label>
       <div className="gallery-admin">
-        {(data.gallery || []).map((item, index) => (
-          <article className="g-row" key={item.id}>
-            <img src={item.src} alt="" />
+        {gallery.map((item, index) => (
+          <article className="g-row" key={item.id || index}>
+            <img src={asset(item.src)} alt="" />
             <div>
               <Bilingual label="Pie de foto" value={item.caption} onChange={(caption) => update(index, { caption })} />
               <div className="checks">
                 <label className="cms-field">
                   Sección
-                  <select value={item.category} onChange={(event) => update(index, { category: event.target.value })}>
-                    <option value="finca">Finca</option>
-                    <option value="cosecha">Cosecha</option>
-                    <option value="proceso">Proceso</option>
-                    <option value="gente">Gente</option>
+                  <select value={item.category || ""} onChange={(event) => update(index, { category: event.target.value })}>
+                    {categories.map((category) => (
+                      <option key={category.id} value={category.id}>
+                        {category.es}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label>
@@ -517,13 +761,13 @@ function Galeria({ data, setData, upload, busy }) {
                   Portada
                 </label>
                 <div className="row-actions">
-                  <button type="button" onClick={() => move(index, -1)}>
+                  <button type="button" onClick={() => setData({ ...data, gallery: moveList(gallery, index, -1) })}>
                     Subir
                   </button>
-                  <button type="button" onClick={() => move(index, 1)}>
+                  <button type="button" onClick={() => setData({ ...data, gallery: moveList(gallery, index, 1) })}>
                     Bajar
                   </button>
-                  <button type="button" onClick={() => setData({ ...data, gallery: data.gallery.filter((_, itemIndex) => itemIndex !== index) })}>
+                  <button type="button" onClick={() => setData({ ...data, gallery: gallery.filter((_, itemIndex) => itemIndex !== index) })}>
                     Eliminar
                   </button>
                 </div>
@@ -536,89 +780,28 @@ function Galeria({ data, setData, upload, busy }) {
   );
 }
 
-function Lotes({ data, setData }) {
-  function update(index, patch) {
-    const lots = data.lots.map((item, itemIndex) => (itemIndex === index ? { ...item, ...patch } : item));
-    setData({ ...data, lots });
-  }
+function Contacto({ data, setData }) {
+  const contact = data.contact || {};
+  const footer = data.footer || {};
   return (
     <>
-      <div className="hint">
-        El reporte de bodega no traía partidas cargadas. Cuando tengas número de partida, quintales, precio y estado, publícalos aquí. Lo que dejes oculto no sale en el sitio.
-      </div>
-      {(data.lots || []).map((lot, index) => (
-        <article className="lot-edit" key={lot.id}>
-          <div className="cms-grid">
-            <label className="cms-field">
-              No. de partida
-              <input value={lot.code || ""} onChange={(event) => update(index, { code: event.target.value })} />
-            </label>
-            <label className="cms-field">
-              Variedad / producto
-              <input value={lot.variety || ""} onChange={(event) => update(index, { variety: event.target.value })} />
-            </label>
-            <label className="cms-field">
-              Proceso
-              <input value={lot.process || ""} onChange={(event) => update(index, { process: event.target.value })} />
-            </label>
-            <label className="cms-field">
-              Cosecha o fecha
-              <input value={lot.harvest || ""} onChange={(event) => update(index, { harvest: event.target.value })} />
-            </label>
-            <label className="cms-field">
-              Quintales
-              <input value={lot.qq || ""} onChange={(event) => update(index, { qq: event.target.value })} />
-            </label>
-            <label className="cms-field">
-              Precio
-              <input value={lot.price || ""} onChange={(event) => update(index, { price: event.target.value })} />
-            </label>
-            <label className="cms-field">
-              Estado
-              <select value={lot.status || "consulta"} onChange={(event) => update(index, { status: event.target.value })}>
-                <option value="consulta">Bajo consulta</option>
-                <option value="disponible">Disponible</option>
-                <option value="reservado">Reservado</option>
-                <option value="agotado">Agotado</option>
-              </select>
-            </label>
-            <label className="checks">
-              <input type="checkbox" checked={lot.visible !== false} onChange={(event) => update(index, { visible: event.target.checked })} />
-              Visible en el sitio
-            </label>
-          </div>
-          <Bilingual label="Nota" rows={3} value={lot.notes} onChange={(notes) => update(index, { notes })} />
-          <button className="text-btn" type="button" onClick={() => setData({ ...data, lots: data.lots.filter((_, itemIndex) => itemIndex !== index) })}>
-            Eliminar lote
-          </button>
-        </article>
-      ))}
-      <button
-        className="btn dark"
-        type="button"
-        onClick={() =>
-          setData({
-            ...data,
-            lots: [
-              ...(data.lots || []),
-              {
-                id: crypto.randomUUID(),
-                code: "",
-                variety: "",
-                process: "Lavado tradicional",
-                harvest: "",
-                qq: "",
-                price: "",
-                status: "disponible",
-                visible: true,
-                notes: { es: "", en: "" },
-              },
-            ],
-          })
-        }
-      >
-        Agregar lote
-      </button>
+      <section className="panel">
+        <h2>Cómo escribir</h2>
+        <Bilingual label="Encabezado" value={data.headings?.contact?.eyebrow} onChange={(eyebrow) => setGroup(data, setData, "contact", "eyebrow", eyebrow)} />
+        <Bilingual label="Título" value={data.headings?.contact?.title} onChange={(title) => setGroup(data, setData, "contact", "title", title)} />
+        <Bilingual label="Texto" rows={4} value={data.headings?.contact?.intro} onChange={(intro) => setGroup(data, setData, "contact", "intro", intro)} />
+        <Bilingual label="Botón del mapa" value={data.headings?.contact?.map} onChange={(map) => setGroup(data, setData, "contact", "map", map)} />
+        <Field label="Teléfono" value={contact.phone} onChange={(phone) => setData({ ...data, contact: { ...contact, phone } })} />
+        <Field label="WhatsApp, solo números con código de país" value={contact.whatsapp} onChange={(whatsapp) => setData({ ...data, contact: { ...contact, whatsapp } })} />
+        <Field label="Correo" value={contact.email} onChange={(email) => setData({ ...data, contact: { ...contact, email } })} />
+        <Field label="Enlace del mapa" value={contact.maps} onChange={(maps) => setData({ ...data, contact: { ...contact, maps } })} />
+        <Bilingual label="Lugar" value={contact.location} onChange={(location) => setData({ ...data, contact: { ...contact, location } })} />
+      </section>
+      <section className="panel">
+        <h2>Pie de página</h2>
+        <Field label="Nombre" value={footer.name} onChange={(name) => setData({ ...data, footer: { ...footer, name } })} />
+        <Bilingual label="Línea" value={footer.line} onChange={(line) => setData({ ...data, footer: { ...footer, line } })} />
+      </section>
     </>
   );
 }
@@ -633,11 +816,9 @@ function Mensajes({ data, markInquiry, deleteInquiry }) {
           {item.name}
           {item.read ? "" : " · nuevo"}
         </strong>
-        <span>{new Date(item.createdAt).toLocaleString("es-GT", { dateStyle: "medium", timeStyle: "short" })}</span>
+        <span>{item.createdAt ? new Date(item.createdAt).toLocaleString("es-GT", { dateStyle: "medium", timeStyle: "short" }) : ""}</span>
       </header>
-      <p>
-        {[item.company, item.country, item.email, item.phone, item.lot].filter(Boolean).join(" · ")}
-      </p>
+      <p>{[item.company, item.country, item.email, item.phone, item.lot].filter(Boolean).join(" · ")}</p>
       <p>{item.message}</p>
       <div className="row-actions">
         <button type="button" onClick={() => markInquiry(item.id, !item.read)}>
